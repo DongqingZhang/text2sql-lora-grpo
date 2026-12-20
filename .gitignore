@@ -1,0 +1,16 @@
+# environment
+.venv/
+__pycache__/
+*.pyc
+
+# datasets (Spider / BIRD: download them with the links in docs/01, 52 GB)
+data/
+
+# model weights and adapters
+outputs/
+
+# raw run logs (large, machine-specific)
+logs/
+
+# per-sample completions (150 MB+); the metric summaries are kept
+results/**/*.jsonl

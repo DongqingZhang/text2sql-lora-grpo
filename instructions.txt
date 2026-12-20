@@ -1,0 +1,26 @@
+Project: RL with verifiable rewards for text-to-SQL
+
+Take a small open model (Qwen3 1.7B-4B, Llama 3.x 3B, or Gemma, whatever is current and strong at that size) and improve it with GRPO, using execution of the generated SQL as the reward. It's a good personal project because the reward is automatic and cheap, it fits on rented hardware, and it lets you run real ablations.
+
+Task
+
+Given a natural-language question and a database schema, generate SQL that returns the correct result. Train on Spider and BIRD train splits, and optionally synthesize extra data.
+
+Algorithm
+Baseline: evaluate the base/instruct model zero-shot and few-shot.
+SFT warm start (optional): a short LoRA or full fine-tune on the train split so the model reliably produces parseable output.
+GRPO: for each prompt, sample 8-16 completions, run each against a SQLite DB, and compute rewards:
+Execution match with gold result: +1
+Valid/executable SQL: small partial credit
+Format compliance (e.g. reasoning in <think>, SQL in a code block): small bonus
+Timeout or length penalty to prevent degenerate queries
+Optimize with group-normalized advantages, a KL penalty to the reference model, and a curriculum (easy to hard by baseline pass rate).
+
+Tooling: TRL or verl (or OpenRLHF) for training, vLLM for fast rollouts, SQLite sandboxed with timeouts for the reward function.
+
+Evaluation
+Primary: execution accuracy on Spider dev and BIRD dev, compared across base model, SFT-only, and SFT+GRPO.
+Generalization: a held-out schema set, or a different dialect/dataset you didn't train on.
+Regression checks: IFEval, MMLU, and GSM8K before and after, to see what RL cost you in general ability.
+Reward hacking audit: manually inspect high-reward samples. Look for queries that exploit weak gold results (e.g. returning empty sets) or hardcode values.
+Ablations: reward shaping (binary vs partial credit), KL coefficient, group size, SFT warm start vs none, and pass@k vs pass@1 (RL often improves pass@1 while narrowing pass@k).
