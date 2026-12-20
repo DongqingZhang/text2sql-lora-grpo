@@ -13,7 +13,7 @@ the generated SQL* as the reward. Project brief: `instructions.txt`.
 | Regression baselines (MMLU, GSM8K) | ✅ done · IFEval ❌ not implemented |
 | GRPO main run (150 steps) | ✅ done and evaluated — `docs/05_grpo_results.md` |
 | Reward-hacking audit | 🟡 first pass clean; more samples should be read |
-| Ablations | 🟡 warm start vs none done (warm start matters); reward, KL, group size, curriculum not run |
+| Ablations | 🟡 done: no warm start (50 steps, no gain), 400 shuffled steps (worse: collapses to short answers) · not run: reward shaping, KL, group size |
 
 ## Results so far
 
@@ -26,6 +26,7 @@ Execution accuracy, zero-shot with reasoning. Run-to-run noise is about ±1–2 
 | + SFT LoRA v1 (self-distillation) | 65.4, 64.5 (two runs) | – | 37.7, 39.9 | – | 580 / 850 |
 | + SFT LoRA v2 (+ rationalised gold SQL) | 61.6 | **83.2** | 33.3 | **58.4** | **275 / 401** |
 | + GRPO from base, no SFT (50 steps) | 64.1 | 80.0 | 38.5 | 56.5 | 646 / 899 |
+| + SFT v2 + GRPO, 400 steps shuffled | 67.6 | **84.8** | 34.7 | 56.5 | 157 / 197 |
 | **+ SFT v2 + GRPO (150 steps)** | **70.3** | 82.4 | **42.7** | **59.7** | 494 / 736 |
 
 **Neither SFT adapter improves single-sample accuracy.** v1 is a no-op. v2 is 3–5 points

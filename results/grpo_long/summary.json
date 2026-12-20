@@ -1,0 +1,50 @@
+{
+ "zs_think_greedy/spider_dev": {
+  "n_examples": 1034,
+  "k": 1,
+  "pass@1": 0.6760154738878144,
+  "valid_sql": 0.9332688588007737,
+  "format_ok": 1.0,
+  "truncated": 0.0,
+  "timeout": 0.0019342359767891683,
+  "mean_reward": 0.8013539651837523,
+  "mean_tokens": 157.23887814313346
+ },
+ "zs_think_greedy/bird_dev": {
+  "n_examples": 1534,
+  "k": 1,
+  "pass@1": 0.3474576271186441,
+  "valid_sql": 0.7320730117340287,
+  "format_ok": 0.9967405475880052,
+  "truncated": 0.003259452411994785,
+  "timeout": 0.05736636245110821,
+  "mean_reward": 0.4734680573663625,
+  "mean_tokens": 197.24576271186442
+ },
+ "zs_think_sample8/spider_dev": {
+  "n_examples": 1034,
+  "k": 8,
+  "pass@1": 0.6581237911025145,
+  "valid_sql": 0.9290377176015474,
+  "format_ok": 0.9998791102514507,
+  "truncated": 0.00012088974854932302,
+  "timeout": 0.0022969052224371374,
+  "mean_reward": 0.7847195357833654,
+  "mean_tokens": 167.73827369439073,
+  "pass@8": 0.8481624758220503,
+  "distinct_sql": 4.894584139264991
+ },
+ "zs_think_sample8/bird_dev": {
+  "n_examples": 1534,
+  "k": 8,
+  "pass@1": 0.3409387222946545,
+  "valid_sql": 0.7740384615384616,
+  "format_ok": 0.9984517601043025,
+  "truncated": 0.0015482398956975227,
+  "timeout": 0.009533898305084746,
+  "mean_reward": 0.48187744458930903,
+  "mean_tokens": 206.85544328552803,
+  "pass@8": 0.5645371577574967,
+  "distinct_sql": 5.99348109517601
+ }
+}

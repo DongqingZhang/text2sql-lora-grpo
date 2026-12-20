@@ -119,6 +119,105 @@ and 3.7 points. `grpo_nosft` left them at 207 and 667.
 Audit of `grpo_nosft`: no always-false filters among correct answers, empty-gold accuracy
 unchanged from base (83.9% vs 85.2%). Nothing to find in a model that did not change.
 
+## Revisiting "why did the warm start help?" (follow-up analysis)
+
+The four hypotheses above were written before checking them. Checked against the saved
+dev outputs (8 samples per question), the picture is different and simpler.
+
+**1. Most of the "+11 from GRPO" is repair, and the repair is one specific habit.**
+SFT v2 wrote `AS T1` / `AS T2` aliases in 30% of Spider queries and 48% of BIRD queries,
+and 74% of its "no such column" errors were in aliased queries. After GRPO the alias rate
+is 0.1% / 0.5% - the habit is gone, and the error rate is back at base level. So
+"+8 points in 50 steps from SFT vs +0 from base" compared a model with an easy, loud bug
+to fix against one without; it is not evidence that RL *learns better* from the SFT model.
+The fair number is the gain over the base model: +6.6 Spider, +3.8 BIRD.
+
+**2. Where that gain over base comes from** (8-sample pass@1, points):
+
+| Questions that... | Spider n | Spider gain | BIRD n | BIRD gain |
+|---|---|---|---|---|
+| both base and SFT v2 could solve at least once | 784 | +4.2 | 779 | +1.9 |
+| only SFT v2 could solve | 76 | +2.3 | 117 | +1.3 |
+| only base could solve | 33 | -0.2 | 80 | -0.2 |
+| neither could solve | 141 | +0.3 | 558 | +0.9 |
+
+* About a third of the gain is on questions only the SFT model could solve. GRPO did not
+  improve those (pass rate 0.32 -> 0.31 on Spider, 0.24 -> 0.17 on BIRD); it kept them
+  while fixing the aliases. **That part of the gain is knowledge the gold-SQL supervision
+  put in, not something RL found.** This is the explanation the original list missed.
+* The rest is consistency on questions both models could already solve (Spider: base
+  0.84 -> 0.90). Base + GRPO did *not* get this in 50 steps, and this is the part that is
+  not explained. The earlier hypotheses bear on it only weakly: the SFT model did start
+  with more mixed-outcome groups (4% no-signal groups in the first 10 steps vs 28% for
+  base, on the same training questions), but base still had signal in ~75% of groups.
+  "KL moved less" is a symptom, not a cause. "Longer completions dilute the update" was
+  never tested.
+
+**What is and is not established**
+
+* Established: SFT v2 + GRPO > base > SFT v2 alone, and base + GRPO (50 steps, these
+  settings) = base.
+* Not established: that the SFT warm start makes RL itself work better. The missing
+  controls are base + GRPO for the full 150 steps at the same 768-token cap, a second
+  seed of each, and GRPO from SFT v1 (base-like behaviour, no gold SQL).
+
+## Ablation 2 — 400 steps, shuffled (`grpo_long`)
+
+Run: from `outputs/sft_merged`, 400 steps (25,600 rollouts, 3,200 questions = 96% of the
+pool, 3.6 h). The command line was not recorded; the log shows the questions were
+**shuffled, not curriculum-ordered** (training reward starts at 0.22 instead of 0.6-0.8),
+with solved questions skipped. So this run differs from `grpo_main` in two ways: length
+and ordering.
+
+| Model | Spider pass@1 (8) | Spider pass@8 | BIRD pass@1 (8) | BIRD pass@8 | Tokens (Spider, BIRD) | MMLU | GSM8K |
+|---|---|---|---|---|---|---|---|
+| base | 64.9 | 79.0 | 39.2 | 56.0 | 632, 900 | 53.5 | 70.1 |
+| SFT v2 | 60.2 | 83.2 | 31.4 | 58.4 | 327, 464 | 54.4 | 74.6 |
+| SFT v2 + GRPO, 150 steps, curriculum | **71.5** | 82.4 | **43.0** | **59.7** | 498, 726 | 54.1 | 79.9 |
+| SFT v2 + GRPO, 400 steps, shuffled | 65.8 | **84.8** | 34.1 | 56.5 | **168, 207** | 54.0 | 77.2 |
+
+Greedy: 67.6 Spider / 34.7 BIRD (150-step run: 70.3 / 42.7).
+
+**More steps made it worse**: 5.7 points below the 150-step run on Spider and 8.9 on BIRD,
+where it is also 5 points below the untrained base model. It improved on its SFT starting
+point (+5.6 / +2.7) but far less than the shorter run did.
+
+What happened is visible in one column: **answers shrank to ~170-200 tokens**, a third of
+the 150-step run's. Format compliance is 100% and truncation 0%. The policy optimised
+being short, valid and well-formed. The 150-step run went the other way (300 -> 550
+tokens in training) and that is the one that got accurate.
+
+The training log looked healthy throughout, which is the instructive part:
+
+| Steps | Training exec match | Mean length | Hit token cap | Groups with no signal | KL |
+|---|---|---|---|---|---|
+| 1-40 | 0.22 | 341 | 11.6% | 5% | 0.004 |
+| 161-200 | 0.28 | 247 | 3.1% | 9% | 0.044 |
+| 361-400 | 0.39 | 210 | 1.3% | 20% | 0.071 |
+
+Training reward rose steadily (0.22 -> 0.39) on questions seen once each, and dev accuracy
+still ended below the shorter run. Rising training reward did not mean a better model.
+
+**Likely mechanism (consistent with the log, not directly verified):** shuffling means
+about 60% of each batch is questions the model cannot solve. In those groups all eight
+samples score 0 on execution, so the only differences between them are the small shaping
+terms: +0.1 valid SQL, +0.1 format, -0.2 truncation. GRPO divides advantages by the
+group's standard deviation, which blows those 0.1-0.2 differences up to full-size
+advantages. The tell is the "groups with no signal" column: only 5% at the start although
+78% of rollouts were wrong - so most groups were being trained on shaping terms alone.
+Hundreds of steps of "avoid truncation, emit something valid" teaches brevity, and for
+this model brevity costs accuracy (docs/03). In the curriculum run the early batches were
+mostly solvable questions, so execution match dominated the group differences.
+
+This is the reward-shaping failure the brief asks about, found by accident: the partial
+credit was sized so it could never outweigh a correct answer *within one sample*, but
+per-group normalisation removes that guarantee whenever no sample in the group is correct.
+
+Not separated by this run: length vs ordering (both changed), and whether an earlier
+checkpoint was better (only steps 250-400 were kept; none evaluated). The direct tests are
+`--reward binary` with the same shuffled setup (all-wrong groups then carry zero gradient),
+and a 400-step curriculum run.
+
 ## What this run does not tell you
 
 It is one run with one seed. It shows SFT v2 + GRPO works; it does not show *which
