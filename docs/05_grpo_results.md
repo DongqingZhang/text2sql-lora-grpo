@@ -6,6 +6,8 @@ The exact command line was not recorded; the low share of no-signal groups in th
 steps (8%, vs 62% in the smoke test) suggests `--skip-solved` was on.
 150 steps = 9,600 rollouts over 1,200 training questions, 79 minutes.
 
+![GRPO training curves](figures/grpo_curves.png)
+
 ## Headline
 
 Zero-shot with reasoning. "pass@1" is the 8-sample average at T = 0.7 (the low-noise

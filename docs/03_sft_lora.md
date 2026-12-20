@@ -33,6 +33,8 @@ Two implementation points worth remembering:
   3,600-token example costs ~20 GB. That is why the micro-batch is 2 even on a 96 GB card,
   and why the RL script caps prompt length.
 
+![SFT training and validation loss](figures/sft_loss.png)
+
 ## Attempt 1 — self-distillation (`data/sft`, `outputs/sft_lora`)
 
 Idea (`scripts/03_build_sft_data.py`): gold data has no reasoning, so sample the base

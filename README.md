@@ -69,6 +69,7 @@ scripts/
   05_merge_lora.py            fold an adapter into the weights
   06_grpo.py                  GRPO (TRL + colocated vLLM), every ablation is a flag
   07_regression_eval.py       MMLU + GSM8K
+  08_plot_training_curves.py  loss / reward curves -> docs/figures/*.png
 data/raw/        downloads (52 GB, mostly BIRD train databases)
 data/processed/  unified JSONL + train_pool.jsonl (6,000 RL/SFT questions with base_pass_rate)
 data/sft, data/sft_v2   SFT training sets
