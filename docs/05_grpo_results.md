@@ -158,8 +158,9 @@ The fair number is the gain over the base model: +6.6 Spider, +3.8 BIRD.
 * Established: SFT v2 + GRPO > base > SFT v2 alone, and base + GRPO (50 steps, these
   settings) = base.
 * Not established: that the SFT warm start makes RL itself work better. The missing
-  controls are base + GRPO for the full 150 steps at the same 768-token cap, a second
-  seed of each, and GRPO from SFT v1 (base-like behaviour, no gold SQL).
+  controls are base + GRPO for the full 150 steps at the same 768-token cap (now done -
+  ablation 3 below), a second seed of each, and GRPO from SFT v1 (base-like behaviour,
+  no gold SQL).
 
 ## Ablation 2 — 400 steps, shuffled (`grpo_long`)
 
@@ -217,6 +218,60 @@ Not separated by this run: length vs ordering (both changed), and whether an ear
 checkpoint was better (only steps 250-400 were kept; none evaluated). The direct tests are
 `--reward binary` with the same shuffled setup (all-wrong groups then carry zero gradient),
 and a 400-step curriculum run.
+
+## Ablation 3 — no SFT warm start, full length (`grpo_nosft150`)
+
+Run: `06_grpo.py --run-name grpo_nosft150 --model Qwen/Qwen3-1.7B --max-steps 150 --skip-solved`.
+Same steps, token cap (768), curriculum and question order as `grpo_main`; the only
+difference is the starting model. This is the like-for-like control that ablation 1 was not.
+
+| Model | Spider pass@1 (8) | Spider pass@8 | BIRD pass@1 (8) | BIRD pass@8 | Truncated (Spider, BIRD) | Tokens (Spider, BIRD) | MMLU | GSM8K |
+|---|---|---|---|---|---|---|---|---|
+| base | 64.9 | 79.0 | 39.2 | 56.0 | 3.9%, 9.5% | 632, 900 | 53.5 | 70.1 |
+| base + GRPO, 50 steps (1,024 cap) | 65.7 | 80.0 | 39.1 | 56.5 | 3.7%, 8.9% | 655, 904 | 54.3 | 70.8 |
+| **base + GRPO, 150 steps** | 68.0 | 79.9 | 40.0 | 57.0 | 0.8%, 3.1% | 472, 658 | 53.8 | 76.6 |
+| **SFT v2 + GRPO, 150 steps** | **71.5** | **82.4** | **43.0** | **59.7** | 1.4%, 4.5% | 498, 726 | 54.1 | 79.9 |
+
+Greedy: base + GRPO 150 steps 67.9 / 40.5; SFT v2 + GRPO 70.3 / 42.7.
+
+**1. GRPO from the base model does work, given enough steps** - on Spider. +3.1 points
+(64.9 -> 68.0). On BIRD the gain is +0.8, inside the noise. The 50-step result in
+ablation 1 ("no gain") was too short a run, not evidence that RL from base is futile.
+
+**2. The warm start is still worth about 3 points on both benchmarks** at equal settings
+(71.5 vs 68.0, 43.0 vs 40.0). One seed per arm, so "about 3" could be 1 or 5, but both
+benchmarks and both decoding modes agree on the direction.
+
+**3. What RL taught the base model is mostly "finish your answer".** Outcome shares over
+all 8 samples:
+
+| | Spider: base -> base + GRPO | BIRD: base -> base + GRPO |
+|---|---|---|
+| correct | 64.9 -> 68.0 (+3.1) | 39.2 -> 40.0 (+0.8) |
+| ran out of tokens | 3.9 -> 0.8 (-3.1) | 9.5 -> 3.1 (-6.4) |
+| runs, wrong result | 27.3 -> 27.0 | 35.6 -> 38.5 (+2.9) |
+| no such column | 2.8 -> 3.2 | 11.0 -> 12.6 (+1.6) |
+
+Reasoning got ~27% shorter (441 -> 323 words on Spider) and truncation nearly vanished.
+On Spider the answers that used to be cut off became correct ones, which accounts for
+essentially the whole gain. On BIRD they became wrong answers instead. The other error
+categories did not improve. So from the base model, 150 steps of GRPO bought brevity, not
+better SQL. (Empty-gold accuracy 90.8% vs 85.2% for base, no always-false filters: no sign
+of reward hacking.)
+
+**4. Correction to the follow-up analysis above.** There, the gain on "questions only
+SFT v2 could solve" (+2.3 Spider, +1.3 BIRD) was attributed to knowledge from gold-SQL
+supervision. Base + GRPO also gains on those same questions without ever seeing SFT
+(+1.0 Spider, +0.8 BIRD) - a question the base model missed in 8 samples is not one it
+cannot solve. So at most about half of that share is attributable to SFT. The larger
+difference between the two arms is on questions both starting models could solve:
++4.2 vs +2.2 on Spider, +1.9 vs -0.2 on BIRD.
+
+**Where that leaves "why does the warm start help?"** Still open. What the data supports:
+the SFT-started run ends ~3 points higher at equal budget; a small part of that is extra
+coverage from gold SQL; most is higher consistency on commonly solvable questions, and no
+measurement here explains why. A second seed per arm is the cheapest way to find out how
+much of the 3 points is real.
 
 ## What this run does not tell you
 
