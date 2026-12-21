@@ -27,7 +27,7 @@ Execution accuracy, zero-shot with reasoning. Run-to-run noise is about ±1–2 
 | + SFT LoRA v2 (+ rationalised gold SQL) | 61.6 | **83.2** | 33.3 | **58.4** | **275 / 401** |
 | + GRPO from base, no SFT (50 steps) | 64.1 | 80.0 | 38.5 | 56.5 | 646 / 899 |
 | + GRPO from base, no SFT (150 steps) | 67.9 | 79.9 | 40.5 | 57.0 | 470 / 654 |
-| + SFT v2 + GRPO, 400 steps shuffled | 67.6 | **84.8** | 34.7 | 56.5 | 157 / 197 |
+| + SFT v2 + GRPO, 400 steps shuffled (two runs) | 67.6, 69.0 | **84.8**, 83.9 | 34.7, 35.3 | 56.5, 56.5 | 157 / 197 |
 | **+ SFT v2 + GRPO (150 steps)** | **70.3** | 82.4 | **42.7** | **59.7** | 494 / 736 |
 
 **Neither SFT adapter improves single-sample accuracy.** v1 is a no-op. v2 is 3–5 points

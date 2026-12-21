@@ -219,6 +219,36 @@ checkpoint was better (only steps 250-400 were kept; none evaluated). The direct
 `--reward binary` with the same shuffled setup (all-wrong groups then carry zero gradient),
 and a 400-step curriculum run.
 
+### Replicate of ablation 2 (`grpo_long_curr`)
+
+Run: `06_grpo.py --run-name grpo_long_curr --max-steps 400 --skip-solved --no-curriculum`.
+Despite the name, `--no-curriculum` means this run is **shuffled**, i.e. the same
+configuration as `grpo_long`. The logs confirm it: both runs saw the same questions in
+the same order (per-step training reward correlates 0.86, the first steps are identical).
+It is therefore a second sample of the same experiment, not a curriculum run. It also
+confirms that `grpo_long` was run with these flags.
+
+| Model | Spider pass@1 (8) | Spider pass@8 | BIRD pass@1 (8) | BIRD pass@8 | Tokens (Spider, BIRD) | MMLU | GSM8K |
+|---|---|---|---|---|---|---|---|
+| SFT v2 + GRPO, 150 steps, curriculum | **71.5** | 82.4 | **43.0** | **59.7** | 498, 726 | 54.1 | 79.9 |
+| 400 steps, shuffled - run 1 (`grpo_long`) | 65.8 | 84.8 | 34.1 | 56.5 | 168, 207 | 54.0 | 77.2 |
+| 400 steps, shuffled - run 2 (`grpo_long_curr`) | 67.6 | 83.9 | 36.4 | 56.5 | 168, 210 | 53.6 | 80.5 |
+
+Greedy, run 2: 69.0 Spider / 35.3 BIRD (run 1: 67.6 / 34.7).
+
+* **The result replicates.** Both runs collapse to ~170-210-token answers with ~100%
+  format compliance, and both end well below the 150-step curriculum run (3.9-5.7 points
+  on Spider, 6.6-8.9 on BIRD) and below the base model on BIRD (39.2).
+* **Two identical training runs differ by about 2 points** (1.8 Spider, 2.3 BIRD). This is
+  the first direct measurement of training-run noise in this project, and it is larger
+  than evaluation noise. Differences of 2-3 points between single runs elsewhere in this
+  document - including the ~3-point warm-start advantage in ablation 3 - should be read
+  with that in mind.
+* Training logs are near-identical too: reward 0.21 -> 0.40, length 350 -> 216 tokens.
+
+Still not run: a 400-step **curriculum** run (drop `--no-curriculum`), which is what would
+separate "too many steps" from "shuffled ordering".
+
 ## Ablation 3 — no SFT warm start, full length (`grpo_nosft150`)
 
 Run: `06_grpo.py --run-name grpo_nosft150 --model Qwen/Qwen3-1.7B --max-steps 150 --skip-solved`.
