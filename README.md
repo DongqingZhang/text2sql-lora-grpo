@@ -13,7 +13,7 @@ the generated SQL* as the reward. Project brief: `instructions.txt`.
 | Regression baselines (MMLU, GSM8K) | ✅ done · IFEval ❌ not implemented |
 | GRPO main run (150 steps) | ✅ done and evaluated — `docs/05_grpo_results.md` |
 | Reward-hacking audit | 🟡 first pass clean; more samples should be read |
-| Ablations | 🟡 done: no warm start (150 steps: +3 Spider, +1 BIRD, about 3 below the warm-started run), 400 shuffled steps (worse: collapses to short answers) · not run: reward shaping, KL, group size |
+| Ablations | 🟡 done: no warm start (150 steps: +3 Spider, +1 BIRD, about 3 below the warm-started run), 400 shuffled steps (worse: collapses to short answers), KL off (about 1 point lower, shorter answers), zero-result questions in training (no visible reward hacking) · not run: reward shaping, group size |
 
 ## Results so far
 
@@ -28,6 +28,9 @@ Execution accuracy, zero-shot with reasoning. Run-to-run noise is about ±1–2 
 | + GRPO from base, no SFT (50 steps) | 64.1 | 80.0 | 38.5 | 56.5 | 646 / 899 |
 | + GRPO from base, no SFT (150 steps) | 67.9 | 79.9 | 40.5 | 57.0 | 470 / 654 |
 | + SFT v2 + GRPO, 400 steps shuffled (two runs) | 67.6, 69.0 | **84.8**, 83.9 | 34.7, 35.3 | 56.5, 56.5 | 157 / 197 |
+| + SFT v2 + GRPO, KL off (mean of 2 seeds) | 69.5 | 80.0 | 42.3 | 58.2 | 314 / 439 |
+| + SFT v2 + GRPO, zero-result questions kept (mean of 2 seeds) | 70.9 | 82.2 | 42.5 | 58.6 | 443 / 637 |
+| + SFT v2 + GRPO, default settings (mean of 2 new seeds) | 71.6 | 82.2 | 42.5 | 59.1 | 459 / 680 |
 | **+ SFT v2 + GRPO (150 steps)** | **70.3** | 82.4 | **42.7** | **59.7** | 494 / 736 |
 
 **Neither SFT adapter improves single-sample accuracy.** v1 is a no-op. v2 is 3–5 points
@@ -72,6 +75,8 @@ scripts/
   06_grpo.py                  GRPO (TRL + colocated vLLM), every ablation is a flag
   07_regression_eval.py       MMLU + GSM8K
   08_plot_training_curves.py  loss / reward curves -> docs/figures/*.png
+  09_summarize_sweep.py       tables for the seed sweep -> results/grpo_sweep_summary.md
+  run_seed_sweep.sh           KL off / default / zero-result questions x 2 seeds, train + all evals
 data/raw/        downloads (52 GB, mostly BIRD train databases)
 data/processed/  unified JSONL + train_pool.jsonl (6,000 RL/SFT questions with base_pass_rate)
 data/sft, data/sft_v2   SFT training sets

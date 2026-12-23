@@ -16,6 +16,8 @@ Every ablation named in instructions.txt is one flag here:
   --group-size 4 / 8 / 16    group size
   --model Qwen/Qwen3-1.7B    no SFT warm start (default is the merged SFT model)
   --no-curriculum            shuffled instead of easy -> hard
+  --keep-empty-gold          include questions whose gold query returns zero rows
+  --seed N                   repeat a run with different randomness
   --skip-solved              drop questions the base model always solves (no learning signal)
 
 Usage (after 05_merge_lora.py):
@@ -36,11 +38,15 @@ sys.path.insert(0, str(ROOT / "src"))
 import vllm  # noqa: E402
 
 _OrigLLM = vllm.LLM
+SAMPLER_SEED = 0        # set from --seed in main()
 
 
 class _PatchedLLM(_OrigLLM):
     def __init__(self, *a, **kw):
         kw.setdefault("attention_config", {"backend": "TRITON_ATTN"})
+        # TRL hard-codes the engine seed to the process index (always 0 here), so without
+        # this the rollout sampler would ignore --seed.
+        kw["seed"] = kw.get("seed", 0) + SAMPLER_SEED
         super().__init__(*a, **kw)
 
 
@@ -78,6 +84,8 @@ def build_dataset(curriculum: bool, drop_empty_gold: bool, tokenizer, max_prompt
     random.Random(seed).shuffle(pool)
     if curriculum:
         pool.sort(key=lambda e: -e["base_pass_rate"])       # stable sort keeps the shuffle within ties
+    print(f"zero-result (empty gold) questions in the RL pool: "
+          f"{sum(e['gold_nrows'] == 0 for e in pool)} of {len(pool)}")
     return Dataset.from_list([dict(prompt=build_messages(e), db_path=e["db_path"], sql=e["sql"],
                                    ex_id=e["id"]) for e in pool])
 
@@ -131,14 +139,20 @@ def main():
     ap.add_argument("--reward", choices=["shaped", "binary"], default="shaped")
     ap.add_argument("--max-completion-tokens", type=int, default=768)
     ap.add_argument("--no-curriculum", action="store_true")
-    ap.add_argument("--keep-empty-gold", action="store_true")
+    ap.add_argument("--keep-empty-gold", action="store_true",
+                    help="also train on questions whose gold query returns zero rows. Off by default: "
+                         "any query that returns nothing gets full reward on them (reward-hacking test)")
     ap.add_argument("--skip-solved", action="store_true",
                     help="drop questions the base model solved in all 4 baseline samples")
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--max-prompt-tokens", type=int, default=2048)
     ap.add_argument("--micro-batch", type=int, default=4,
                     help="completions per forward/backward pass (memory knob, not a hyper-parameter)")
+    ap.add_argument("--seed", type=int, default=0,
+                    help="seeds question order (within a difficulty tier), LoRA init and rollout sampling")
     args = ap.parse_args()
+    global SAMPLER_SEED
+    SAMPLER_SEED = args.seed
 
     from peft import LoraConfig
     from transformers import AutoTokenizer
@@ -147,7 +161,7 @@ def main():
     cfg = RewardConfig() if args.reward == "shaped" else RewardConfig.binary()
     ds = build_dataset(not args.no_curriculum, not args.keep_empty_gold,
                        AutoTokenizer.from_pretrained(args.model), args.max_prompt_tokens,
-                       skip_solved=args.skip_solved)
+                       skip_solved=args.skip_solved, seed=args.seed)
     print(f"RL training pool: {len(ds)} questions")
     out = str(ROOT / "outputs" / args.run_name)
 
@@ -168,7 +182,7 @@ def main():
         use_vllm=True, vllm_mode="colocate", vllm_gpu_memory_utilization=0.25,
         vllm_max_model_length=4096,
         bf16=True, logging_steps=1, save_strategy="steps", save_steps=50, save_total_limit=4,
-        report_to="none", log_completions=False, seed=0)
+        report_to="none", log_completions=False, seed=args.seed)
     trainer = GRPOTrainer(
         model=args.model, args=config, train_dataset=ds,
         reward_funcs=make_reward_funcs(cfg, args.max_completion_tokens),

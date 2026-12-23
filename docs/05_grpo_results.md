@@ -303,9 +303,61 @@ coverage from gold SQL; most is higher consistency on commonly solvable question
 measurement here explains why. A second seed per arm is the cheapest way to find out how
 much of the 3 points is real.
 
-## What this run does not tell you
+## Ablations 4 and 5 — KL off, and zero-result questions in training (seed sweep)
 
-It is one run with one seed. It shows SFT v2 + GRPO works; it does not show *which
-ingredient* mattered beyond the warm start (ablation 1 above):
-which of the reward terms, the KL penalty, the curriculum or the group size mattered. Those
-ablations have not been run.
+Run: `scripts/run_seed_sweep.sh`, three settings x seeds 1 and 2. All start from SFT v2, 150
+steps, curriculum, `--skip-solved`. The seed changes question order within a difficulty tier,
+LoRA initialisation and rollout sampling. Generated tables: `results/grpo_sweep_summary.md`.
+
+| Setting | Spider pass@1 (8) s1, s2 | Spider pass@8 | BIRD pass@1 (8) s1, s2 | BIRD pass@8 | Tokens (Spider, BIRD) | MMLU | GSM8K s1, s2 |
+|---|---|---|---|---|---|---|---|
+| default KL 0.01 (`kl001`) | 71.2, 70.3 | 82.2 | 42.4, 42.3 | 59.1 | 468, 688 | 54.7 | 80.7, 79.4 |
+| KL off (`kl0`) | 69.5, 69.9 | 80.0 | 41.9, 41.2 | 58.2 | 314, 441 | 54.2 | 83.1, 84.2 |
+| zero-result questions kept (`emptygold`) | 71.3, 69.9 | 82.2 | 42.6, 41.0 | 58.6 | 446, 638 | 54.0 | 80.6, 79.5 |
+| *base* | *64.9* | *79.0* | *39.2* | *56.0* | *632, 900* | *53.5* | *70.1* |
+| *`grpo_main` (seed 0, default KL)* | *71.5* | *82.4* | *43.0* | *59.7* | *498, 726* | *54.1* | *79.9* |
+
+Single columns are the mean of the two seeds.
+
+**1. The main result replicates.** Default-KL runs give 70.3-71.5 on Spider and 42.3-43.0 on
+BIRD across three seeds (counting `grpo_main`), about +6 and +3 over base. All three also beat
+the single base-start run (68.0 / 40.0, ablation 3), so the warm-start advantage looks less
+like luck than it did, though the base-start arm still has only one seed.
+
+**2. Turning KL off costs little accuracy, if any.** Mean difference -1.0 on Spider and -0.8 on
+BIRD. Both `kl0` runs are below all default-KL runs on both datasets, which makes a small real
+loss plausible, but a one-point gap from two seeds is not proof.
+
+**3. What KL clearly changes is answer length.** Without it answers are about a third shorter
+(261-367 vs 466-470 tokens on Spider), truncation is nearly gone, and more answers run but are
+wrong (BIRD 40.8% vs 37.2%). Pass@8 on Spider is also about 2 points lower. This is a mild form
+of the drift towards short answers seen in the 400-step runs. The two `kl0` seeds differ
+from each other in length far more than the default-KL seeds do.
+
+**4. KL did not protect general ability here - there was nothing to protect.** MMLU is flat in
+every arm, and GSM8K is *higher* without KL (83.1, 84.2 vs 79.4-80.7). The cause was not
+investigated.
+
+**5. Training on zero-result questions did not produce visible reward hacking.** About 19% of
+training questions had an empty gold result, where any query returning nothing earns +1.
+
+| Check on dev | default KL s1, s2 | zero-result kept s1, s2 |
+|---|---|---|
+| query returns nothing although gold is not empty, Spider | 1.9, 1.8 | 1.6, 2.7 |
+| same, BIRD | 5.8, 5.3 | 5.6, 5.7 |
+| accuracy on the 49 empty-gold Spider questions (8 samples) | 87.8, 88.3 | 90.8, 90.3 |
+| always-false filters among correct answers | 0, 0 | 0, 0 |
+
+Seed 2's 2.7% on Spider is the only number pointing the other way, and seed 1 is the lowest of
+all four. Accuracy is unchanged within noise (-0.2 Spider, -0.5 BIRD). So the loophole is real
+in the reward function, but 150 steps from a model that already writes sensible SQL did not
+find it. Longer runs, or a larger share of such questions, could still do so. There is no
+accuracy benefit from including them either, so excluding them stays the default.
+Training reward ends higher in this arm (0.57-0.58 vs 0.43-0.46 over the last 25 steps), but
+the arms see different questions, so that comparison means nothing by itself.
+
+## What these runs do not tell you
+
+Two seeds per arm can only show differences of several points. The reward terms, group size
+and larger KL values (0.1) have not been tested, nor has a 400-step curriculum run, and the
+base-start arm has one seed. IFEval is not implemented.
